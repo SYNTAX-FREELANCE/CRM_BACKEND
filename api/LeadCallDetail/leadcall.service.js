@@ -261,6 +261,7 @@ ORDER BY lcl.call_started_at DESC;`,
 
         FROM users_master um
 
+        /* Attendance Details */
         INNER JOIN (
             SELECT
                 user_id,
@@ -282,12 +283,17 @@ ORDER BY lcl.call_started_at DESC;`,
             FROM user_attendance
 
             WHERE login_time >= CONCAT(?, ' 00:00:00')
-              AND login_time <= CONCAT(?, ' 23:59:59')
+
+              AND login_time < DATE_ADD(
+                  ?,
+                  INTERVAL 1 DAY
+              )
 
             GROUP BY user_id
 
         ) att ON att.user_id = um.user_id
 
+        /* Deduplicated Call Details */
         LEFT JOIN (
             SELECT
                 created_by,
@@ -301,15 +307,37 @@ ORDER BY lcl.call_started_at DESC;`,
                 SUM(
                     CASE
                         WHEN answered = 1
-                        THEN duration_seconds
+                        THEN COALESCE(duration_seconds, 0)
                         ELSE 0
                     END
                 ) AS total_talking_seconds
 
-            FROM lead_call_logs
+            FROM (
+                SELECT
+                    logs.*,
 
-            WHERE call_started_at >= CONCAT(?, ' 00:00:00')
-              AND call_started_at <= CONCAT(?, ' 23:59:59')
+                    ROW_NUMBER() OVER (
+                        PARTITION BY
+                            logs.created_by,
+                            logs.phone_number,
+                            logs.call_started_at,
+                            logs.call_ended_at
+
+                        ORDER BY logs.call_log_id ASC
+                    ) AS rn
+
+                FROM lead_call_logs logs
+
+                WHERE logs.call_started_at >= CONCAT(?, ' 00:00:00')
+
+                  AND logs.call_started_at < DATE_ADD(
+                      ?,
+                      INTERVAL 1 DAY
+                  )
+
+            ) ranked_logs
+
+            WHERE rn = 1
 
             GROUP BY created_by
 
@@ -338,9 +366,7 @@ ORDER BY lcl.call_started_at DESC;`,
     const query = `
         SELECT
             lcl.call_log_id,
-
             lcl.created_by AS user_id,
-
             lcl.lead_id,
 
             COALESCE(
@@ -349,12 +375,9 @@ ORDER BY lcl.call_started_at DESC;`,
             ) AS customer_id,
 
             c.customer_name,
-
             lcl.phone_number,
-
             lcl.call_started_at,
             lcl.call_ended_at,
-
             lcl.duration_seconds,
 
             SEC_TO_TIME(
@@ -370,7 +393,35 @@ ORDER BY lcl.call_started_at DESC;`,
 
             lcl.source
 
-        FROM lead_call_logs lcl
+        FROM (
+            SELECT *
+            FROM (
+                SELECT
+                    logs.*,
+
+                    ROW_NUMBER() OVER (
+                        PARTITION BY
+                            logs.phone_number,
+                            logs.call_started_at,
+                            logs.call_ended_at
+
+                        ORDER BY logs.call_log_id ASC
+                    ) AS rn
+
+                FROM lead_call_logs logs
+
+                WHERE logs.created_by = ?
+
+                  AND logs.created_at >= CONCAT(?, ' 00:00:00')
+
+                  AND logs.created_at < DATE_ADD(
+                      ?,
+                      INTERVAL 1 DAY
+                  )
+            ) ranked_logs
+
+            WHERE ranked_logs.rn = 1
+        ) lcl
 
         LEFT JOIN leads l
             ON l.lead_id = lcl.lead_id
@@ -380,12 +431,6 @@ ORDER BY lcl.call_started_at DESC;`,
                 lcl.customer_id,
                 l.customer_id
             )
-
-        WHERE lcl.created_by = ?
-
-          AND lcl.call_started_at >= CONCAT(?, ' 00:00:00')
-
-          AND lcl.call_started_at <= CONCAT(?, ' 23:59:59')
 
         ORDER BY lcl.call_started_at DESC
     `;
