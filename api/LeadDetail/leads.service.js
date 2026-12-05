@@ -378,6 +378,67 @@ module.exports = {
       },
     );
   },
+  // UpdateFetchStatusService: (lead_id, edited_by, callback) => {
+  //   pool.getConnection((err, connection) => {
+  //     if (err) return callback(err, null);
+
+  //     connection.beginTransaction((err) => {
+  //       if (err) {
+  //         connection.release();
+  //         return callback(err, null);
+  //       }
+
+  //       connection.query(
+  //         `UPDATE leads
+  //        SET work_status = 'NOT_STARTED',
+  //            edited_by = ?
+  //        WHERE lead_id = ?`,
+  //         [edited_by, lead_id],
+  //         (err) => {
+  //           if (err) {
+  //             return connection.rollback(() => {
+  //               connection.release();
+  //               callback(err, null);
+  //             });
+  //           }
+
+  //           connection.query(
+  //             `UPDATE employee_active_batches
+  //            SET status = 'COMPLETED'
+  //            WHERE empid = ?
+  //              AND lead_id = ?
+  //              AND status = 'ACTIVE'`,
+  //             [edited_by, lead_id],
+  //             (err, batchResult) => {
+  //               if (err) {
+  //                 return connection.rollback(() => {
+  //                   connection.release();
+  //                   callback(err, null);
+  //                 });
+  //               }
+
+  //               connection.commit((err) => {
+  //                 if (err) {
+  //                   return connection.rollback(() => {
+  //                     connection.release();
+  //                     callback(err, null);
+  //                   });
+  //                 }
+
+  //                 connection.release();
+
+  //                 callback(null, {
+  //                   success: true,
+  //                   batchUpdated: batchResult.affectedRows,
+  //                 });
+  //               });
+  //             }
+  //           );
+  //         }
+  //       );
+  //     });
+  //   });
+  // },
   UpdateFetchStatusService: (lead_id, edited_by, callback) => {
     pool.query(
       `UPDATE leads
@@ -392,7 +453,6 @@ module.exports = {
       },
     );
   },
-
   updateLeadFollowupDetail: (data, callback) => {
     pool.query(
       `INSERT INTO lead_followups
@@ -890,6 +950,7 @@ module.exports = {
           v.chassis_number,
           v.known_policy_expiry_date,
           v.registration_date,
+          v.vehicle_category,
 
           /* =================================================
              POLICY
