@@ -950,6 +950,7 @@ module.exports = {
           v.chassis_number,
           v.known_policy_expiry_date,
           v.registration_date,
+          v.vehicle_category,
 
           /* =================================================
              POLICY
